@@ -1,0 +1,22 @@
+<resources>
+    <string name="dashboard_title">Pocket Ledger</string>
+    <string name="dashboard_previous_month">Previous month</string>
+    <string name="dashboard_next_month">Next month</string>
+    <string name="dashboard_balance">Balance this month</string>
+    <string name="dashboard_income">Income</string>
+    <string name="dashboard_spent">Spent</string>
+    <string name="dashboard_saved_rate">You kept %1$d%% of your income</string>
+    <string name="dashboard_overspent">You spent more than you earned</string>
+    <string name="dashboard_where_it_went">Where your money went</string>
+    <string name="dashboard_total_spent">spent</string>
+    <string name="dashboard_no_spending">No spending this month yet.</string>
+    <string name="dashboard_trend">Last 6 months</string>
+    <string name="dashboard_recent">Recent</string>
+    <string name="dashboard_see_all">See all</string>
+    <string name="dashboard_add">Add</string>
+    <string name="dashboard_more_categories">+%1$d more</string>
+    <string name="dashboard_empty_title">Your ledger is empty</string>
+    <string name="dashboard_empty_message">Add your first expense or income, or explore the app with six months of sample data.</string>
+    <string name="dashboard_load_demo">Load demo data</string>
+    <string name="dashboard_month_empty">Nothing recorded this month.</string>
+</resources>

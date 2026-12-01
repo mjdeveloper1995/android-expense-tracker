@@ -1,0 +1,21 @@
+<resources>
+    <string name="budgets_title">Budgets</string>
+    <string name="budgets_month_spent">Spent in %1$s</string>
+    <string name="budgets_of_total">of %1$s budgeted</string>
+    <string name="budgets_days_left">%1$d days left in the month</string>
+    <string name="budgets_last_day">Last day of the month</string>
+    <string name="budgets_left">%1$s left</string>
+    <string name="budgets_over">%1$s over</string>
+    <string name="budgets_spent_of">%1$s of %2$s</string>
+    <string name="budgets_unbudgeted">No budget yet</string>
+    <string name="budgets_set">Set</string>
+    <string name="budgets_empty_title">Plan your month</string>
+    <string name="budgets_empty_message">Set a monthly limit for a category. Bars turn amber at 80% and red when you go over.</string>
+    <string name="budgets_sheet_title">Monthly budget for %1$s</string>
+    <string name="budgets_sheet_amount">Monthly limit</string>
+    <string name="budgets_sheet_save">Save budget</string>
+    <string name="budgets_sheet_remove">Remove budget</string>
+    <string name="budgets_sheet_invalid">Enter an amount greater than zero</string>
+    <string name="budgets_status_over">Over budget</string>
+    <string name="budgets_status_warning">Almost there</string>
+</resources>
