@@ -13,8 +13,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.mayurjain.pocketledger.core.data.demo.RoomDemoDataSource
 import dev.mayurjain.pocketledger.core.data.repository.DataStorePreferencesRepository
+import dev.mayurjain.pocketledger.core.data.repository.RoomBackupRepository
 import dev.mayurjain.pocketledger.core.data.repository.RoomBudgetRepository
 import dev.mayurjain.pocketledger.core.data.repository.RoomLedgerRepository
+import dev.mayurjain.pocketledger.core.domain.backup.BackupCodec
+import dev.mayurjain.pocketledger.core.domain.backup.BackupRepository
+import dev.mayurjain.pocketledger.core.domain.backup.DefaultBackupCodec
 import dev.mayurjain.pocketledger.core.domain.repository.BudgetRepository
 import dev.mayurjain.pocketledger.core.domain.repository.DemoDataSource
 import dev.mayurjain.pocketledger.core.domain.repository.LedgerRepository
@@ -29,6 +33,7 @@ abstract class DataModule {
     @Binds abstract fun budgets(impl: RoomBudgetRepository): BudgetRepository
     @Binds abstract fun preferences(impl: DataStorePreferencesRepository): PreferencesRepository
     @Binds abstract fun demo(impl: RoomDemoDataSource): DemoDataSource
+    @Binds abstract fun backup(impl: RoomBackupRepository): BackupRepository
 
     companion object {
         @Provides
@@ -39,5 +44,8 @@ abstract class DataModule {
         /** Injected so "today" can be pinned in tests. */
         @Provides
         fun provideClock(): Clock = Clock.systemDefaultZone()
+
+        @Provides
+        fun provideBackupCodec(): BackupCodec = DefaultBackupCodec
     }
 }
