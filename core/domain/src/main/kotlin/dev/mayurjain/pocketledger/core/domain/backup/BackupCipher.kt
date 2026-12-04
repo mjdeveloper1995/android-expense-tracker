@@ -20,9 +20,9 @@ object BackupCipher {
 
     internal val MAGIC = byteArrayOf('P'.code.toByte(), 'L'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte())
     internal const val FORMAT_VERSION: Byte = 1
-    internal const val DEFAULT_ITERATIONS = 210_000
-    internal const val MIN_ITERATIONS = 10_000
-    internal const val MAX_ITERATIONS = 2_000_000
+    const val DEFAULT_ITERATIONS = 210_000
+    const val MIN_ITERATIONS = 10_000
+    const val MAX_ITERATIONS = 2_000_000
 
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12

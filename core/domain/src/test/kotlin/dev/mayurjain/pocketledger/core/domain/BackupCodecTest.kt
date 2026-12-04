@@ -3,6 +3,7 @@ package dev.mayurjain.pocketledger.core.domain
 import dev.mayurjain.pocketledger.core.domain.backup.BackupCipher
 import dev.mayurjain.pocketledger.core.domain.backup.BackupCodec
 import dev.mayurjain.pocketledger.core.domain.backup.BackupFailureReason
+import dev.mayurjain.pocketledger.core.domain.backup.DefaultBackupCodec
 import dev.mayurjain.pocketledger.core.model.Budget
 import dev.mayurjain.pocketledger.core.model.EntryType
 import dev.mayurjain.pocketledger.core.model.LedgerEntry
@@ -44,7 +45,7 @@ class BackupCodecTest {
         )
         val budgets = listOf(Budget(food.id, 6_000_00), Budget(rent.id, 18_000_00))
 
-        val encoded = BackupCodec.encode(
+        val encoded = DefaultBackupCodec.encode(
             entries = entries,
             budgets = budgets,
             exportedAt = exportedAt,
@@ -52,7 +53,7 @@ class BackupCodecTest {
             iterations = BackupCipher.MIN_ITERATIONS,
         )
 
-        val decoded = BackupCodec.decode(encoded, passphrase, categories) as BackupCodec.DecodeResult.Success
+        val decoded = DefaultBackupCodec.decode(encoded, passphrase, categories) as BackupCodec.DecodeResult.Success
         assertEquals(exportedAt, decoded.data.exportedAt)
         assertEquals(2, decoded.data.entries.size)
         assertEquals(budgets, decoded.data.budgets)
@@ -72,7 +73,7 @@ class BackupCodecTest {
     }
 
     @Test fun `wrong passphrase fails authentication`() {
-        val encoded = BackupCodec.encode(
+        val encoded = DefaultBackupCodec.encode(
             entries = listOf(entry(food, 100_00, LocalDate.of(2026, 12, 1)).entry),
             budgets = emptyList(),
             exportedAt = exportedAt,
@@ -80,12 +81,12 @@ class BackupCodecTest {
             iterations = BackupCipher.MIN_ITERATIONS,
         )
 
-        val result = BackupCodec.decode(encoded, "wrong-passphrase".toCharArray(), categories)
+        val result = DefaultBackupCodec.decode(encoded, "wrong-passphrase".toCharArray(), categories)
         assertEquals(BackupCodec.DecodeResult.Failure(BackupFailureReason.AUTHENTICATION_FAILED), result)
     }
 
     @Test fun `empty passphrase is rejected on decode`() {
-        val encoded = BackupCodec.encode(
+        val encoded = DefaultBackupCodec.encode(
             entries = emptyList(),
             budgets = emptyList(),
             exportedAt = exportedAt,
@@ -93,12 +94,12 @@ class BackupCodecTest {
             iterations = BackupCipher.MIN_ITERATIONS,
         )
 
-        val result = BackupCodec.decode(encoded, CharArray(0), categories)
+        val result = DefaultBackupCodec.decode(encoded, CharArray(0), categories)
         assertEquals(BackupCodec.DecodeResult.Failure(BackupFailureReason.EMPTY_PASSPHRASE), result)
     }
 
     @Test fun `tampered ciphertext or header fails authentication`() {
-        val encoded = BackupCodec.encode(
+        val encoded = DefaultBackupCodec.encode(
             entries = listOf(entry(food, 100_00, LocalDate.of(2026, 12, 1)).entry),
             budgets = emptyList(),
             exportedAt = exportedAt,
@@ -110,7 +111,7 @@ class BackupCodecTest {
         tamperedCiphertext[tamperedCiphertext.lastIndex] = (tamperedCiphertext.last().toInt() xor 0xFF).toByte()
         assertEquals(
             BackupCodec.DecodeResult.Failure(BackupFailureReason.AUTHENTICATION_FAILED),
-            BackupCodec.decode(tamperedCiphertext, passphrase, categories),
+            DefaultBackupCodec.decode(tamperedCiphertext, passphrase, categories),
         )
 
         // Flip a bit in the salt (covered by GCM AAD).
@@ -118,17 +119,17 @@ class BackupCodecTest {
         tamperedHeader[10] = (tamperedHeader[10].toInt() xor 0x01).toByte()
         assertEquals(
             BackupCodec.DecodeResult.Failure(BackupFailureReason.AUTHENTICATION_FAILED),
-            BackupCodec.decode(tamperedHeader, passphrase, categories),
+            DefaultBackupCodec.decode(tamperedHeader, passphrase, categories),
         )
     }
 
     @Test fun `invalid magic, truncated input, and out-of-bounds iterations fail format check`() {
         assertEquals(
             BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_FORMAT),
-            BackupCodec.decode("not-a-backup".encodeToByteArray(), passphrase, categories),
+            DefaultBackupCodec.decode("not-a-backup".encodeToByteArray(), passphrase, categories),
         )
 
-        val encoded = BackupCodec.encode(
+        val encoded = DefaultBackupCodec.encode(
             entries = emptyList(),
             budgets = emptyList(),
             exportedAt = exportedAt,
@@ -137,14 +138,14 @@ class BackupCodecTest {
         )
         assertEquals(
             BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_FORMAT),
-            BackupCodec.decode(encoded.copyOf(20), passphrase, categories),
+            DefaultBackupCodec.decode(encoded.copyOf(20), passphrase, categories),
         )
 
         val badIterations = encoded.copyOf()
         ByteBuffer.wrap(badIterations).putInt(5, BackupCipher.MAX_ITERATIONS + 1)
         assertEquals(
             BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_FORMAT),
-            BackupCodec.decode(badIterations, passphrase, categories),
+            DefaultBackupCodec.decode(badIterations, passphrase, categories),
         )
     }
 
@@ -152,11 +153,11 @@ class BackupCodecTest {
         val invalidJson = """{"schemaVersion":1,"exportedAtEpochMillis":0,"entries":[{"type":"EXPENSE","amountMinor":100,"categoryId":999,"note":"","epochDay":20000,"createdAtEpochMillis":0}],"budgets":[]}"""
         val encrypted = BackupCipher.encrypt(invalidJson.encodeToByteArray(), passphrase, BackupCipher.MIN_ITERATIONS)
 
-        val result = BackupCodec.decode(encrypted, passphrase, categories)
+        val result = DefaultBackupCodec.decode(encrypted, passphrase, categories)
         assertEquals(BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA), result)
 
         val negativeAmountJson = """{"schemaVersion":1,"exportedAtEpochMillis":0,"entries":[{"type":"EXPENSE","amountMinor":0,"categoryId":1,"note":"","epochDay":20000,"createdAtEpochMillis":0}],"budgets":[]}"""
         val encryptedNeg = BackupCipher.encrypt(negativeAmountJson.encodeToByteArray(), passphrase, BackupCipher.MIN_ITERATIONS)
-        assertTrue(BackupCodec.decode(encryptedNeg, passphrase, categories) is BackupCodec.DecodeResult.Failure)
+        assertTrue(DefaultBackupCodec.decode(encryptedNeg, passphrase, categories) is BackupCodec.DecodeResult.Failure)
     }
 }

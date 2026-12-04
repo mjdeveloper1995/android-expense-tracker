@@ -10,13 +10,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 /** Serializes, validates, and encrypts/decrypts full ledger snapshots. */
-object BackupCodec {
-
-    private val json = Json {
-        ignoreUnknownKeys = false
-        encodeDefaults = true
-    }
-
+interface BackupCodec {
     sealed interface DecodeResult {
         data class Success(val data: BackupData) : DecodeResult
         data class Failure(val reason: BackupFailureReason) : DecodeResult
@@ -28,6 +22,28 @@ object BackupCodec {
         exportedAt: Instant,
         passphrase: CharArray,
         iterations: Int = BackupCipher.DEFAULT_ITERATIONS,
+    ): ByteArray
+
+    fun decode(
+        envelope: ByteArray,
+        passphrase: CharArray,
+        categoriesById: Map<Long, Category>,
+    ): DecodeResult
+}
+
+object DefaultBackupCodec : BackupCodec {
+
+    private val json = Json {
+        ignoreUnknownKeys = false
+        encodeDefaults = true
+    }
+
+    override fun encode(
+        entries: List<LedgerEntry>,
+        budgets: List<Budget>,
+        exportedAt: Instant,
+        passphrase: CharArray,
+        iterations: Int,
     ): ByteArray {
         val snapshot = BackupSnapshot(
             exportedAtEpochMillis = exportedAt.toEpochMilli(),
@@ -60,23 +76,23 @@ object BackupCodec {
         }
     }
 
-    fun decode(
+    override fun decode(
         envelope: ByteArray,
         passphrase: CharArray,
         categoriesById: Map<Long, Category>,
-    ): DecodeResult {
+    ): BackupCodec.DecodeResult {
         val decrypted = when (val result = BackupCipher.decrypt(envelope, passphrase)) {
             is BackupCipher.DecryptResult.Success -> result.plaintext
-            is BackupCipher.DecryptResult.Failure -> return DecodeResult.Failure(result.reason)
+            is BackupCipher.DecryptResult.Failure -> return BackupCodec.DecodeResult.Failure(result.reason)
         }
 
         return try {
             val snapshot = json.decodeFromString<BackupSnapshot>(decrypted.decodeToString())
             validateAndMap(snapshot, categoriesById)
         } catch (_: SerializationException) {
-            DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+            BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
         } catch (_: IllegalArgumentException) {
-            DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+            BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
         } finally {
             decrypted.fill(0)
         }
@@ -85,22 +101,22 @@ object BackupCodec {
     private fun validateAndMap(
         snapshot: BackupSnapshot,
         categoriesById: Map<Long, Category>,
-    ): DecodeResult {
+    ): BackupCodec.DecodeResult {
         if (snapshot.schemaVersion != BackupSnapshot.CURRENT_SCHEMA_VERSION) {
-            return DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+            return BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
         }
 
         val entries = ArrayList<LedgerEntry>(snapshot.entries.size)
         for (item in snapshot.entries) {
             val type = EntryType.entries.firstOrNull { it.name == item.type }
-                ?: return DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+                ?: return BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
             val category = categoriesById[item.categoryId]
-                ?: return DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+                ?: return BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
             if (category.type != type || item.amountMinor <= 0) {
-                return DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+                return BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
             }
             val date = runCatching { LocalDate.ofEpochDay(item.epochDay) }.getOrNull()
-                ?: return DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+                ?: return BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
             entries += LedgerEntry(
                 id = 0,
                 type = type,
@@ -116,12 +132,12 @@ object BackupCodec {
         val budgets = ArrayList<Budget>(snapshot.budgets.size)
         for (item in snapshot.budgets) {
             val category = categoriesById[item.categoryId]
-                ?: return DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+                ?: return BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
             if (category.type != EntryType.EXPENSE || item.monthlyLimitMinor <= 0) {
-                return DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+                return BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
             }
             if (!seenBudgetCategories.add(item.categoryId)) {
-                return DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
+                return BackupCodec.DecodeResult.Failure(BackupFailureReason.INVALID_DATA)
             }
             budgets += Budget(
                 categoryId = item.categoryId,
@@ -129,7 +145,7 @@ object BackupCodec {
             )
         }
 
-        return DecodeResult.Success(
+        return BackupCodec.DecodeResult.Success(
             BackupData(
                 entries = entries,
                 budgets = budgets,
