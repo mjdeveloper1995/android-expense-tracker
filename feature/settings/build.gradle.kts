@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "dev.mayurjain.pocketledger.feature.settings"
 }
+
+dependencies {
+    implementation(libs.androidx.activity.compose)
+}

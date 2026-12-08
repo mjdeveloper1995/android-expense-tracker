@@ -1,6 +1,11 @@
 package dev.mayurjain.pocketledger.core.testing
 
 import dev.mayurjain.pocketledger.core.data.demo.DemoData
+import dev.mayurjain.pocketledger.core.domain.backup.BackupCipher
+import dev.mayurjain.pocketledger.core.domain.backup.BackupCodec
+import dev.mayurjain.pocketledger.core.domain.backup.BackupRepository
+import dev.mayurjain.pocketledger.core.domain.backup.BackupRestoreResult
+import dev.mayurjain.pocketledger.core.domain.backup.DefaultBackupCodec
 import dev.mayurjain.pocketledger.core.domain.repository.BudgetRepository
 import dev.mayurjain.pocketledger.core.domain.repository.DemoDataSource
 import dev.mayurjain.pocketledger.core.domain.repository.LedgerRepository
@@ -15,9 +20,11 @@ import dev.mayurjain.pocketledger.core.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -94,5 +101,37 @@ class FakeDemoDataSource(
         loadedFor = today
         ledger.entries.value = DemoData.entries(today)
         budgets.budgets.value = DemoData.budgets
+    }
+}
+
+class FakeBackupRepository(
+    private val ledger: FakeLedgerRepository,
+    private val budgets: FakeBudgetRepository,
+    private val clock: Clock = TestClock,
+) : BackupRepository {
+    override suspend fun exportEncryptedBackup(passphrase: CharArray): ByteArray =
+        DefaultBackupCodec.encode(
+            entries = ledger.entries.value,
+            budgets = budgets.budgets.value,
+            exportedAt = Instant.now(clock),
+            passphrase = passphrase,
+            iterations = BackupCipher.MIN_ITERATIONS,
+        )
+
+    override suspend fun restoreEncryptedBackup(
+        bytes: ByteArray,
+        passphrase: CharArray,
+    ): BackupRestoreResult {
+        val categoriesById = ledger.observeCategories().first().associateBy { it.id }
+        return when (val decoded = DefaultBackupCodec.decode(bytes, passphrase, categoriesById)) {
+            is BackupCodec.DecodeResult.Success -> {
+                ledger.entries.value = decoded.data.entries.mapIndexed { idx, entry ->
+                    entry.copy(id = idx + 1L)
+                }
+                budgets.budgets.value = decoded.data.budgets
+                BackupRestoreResult.Success(decoded.data.entries.size, decoded.data.budgets.size)
+            }
+            is BackupCodec.DecodeResult.Failure -> BackupRestoreResult.Failure(decoded.reason)
+        }
     }
 }

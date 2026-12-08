@@ -1,8 +1,10 @@
 package dev.mayurjain.pocketledger.feature.settings
 
 import app.cash.turbine.test
+import dev.mayurjain.pocketledger.core.domain.backup.BackupFailureReason
 import dev.mayurjain.pocketledger.core.model.AppCurrency
 import dev.mayurjain.pocketledger.core.model.ThemePreference
+import dev.mayurjain.pocketledger.core.testing.FakeBackupRepository
 import dev.mayurjain.pocketledger.core.testing.FakeBudgetRepository
 import dev.mayurjain.pocketledger.core.testing.FakeDemoDataSource
 import dev.mayurjain.pocketledger.core.testing.FakeLedgerRepository
@@ -23,7 +25,10 @@ class SettingsViewModelTest {
     private val ledger = FakeLedgerRepository()
     private val budgets = FakeBudgetRepository()
     private val prefs = FakePreferencesRepository()
-    private val vm by lazy { SettingsViewModel(prefs, ledger, FakeDemoDataSource(ledger, budgets), TestClock) }
+    private val backup = FakeBackupRepository(ledger, budgets, TestClock)
+    private val vm by lazy {
+        SettingsViewModel(prefs, ledger, FakeDemoDataSource(ledger, budgets), backup, TestClock)
+    }
 
     @Test fun preferencesUpdate() = runTest {
         vm.uiState.test {
@@ -53,6 +58,38 @@ class SettingsViewModelTest {
             vm.clearAll()
             assertEquals(SettingsEvent.Cleared, awaitItem())
             assertTrue(ledger.entries.value.isEmpty())
+        }
+    }
+
+    @Test fun encryptedBackupExportAndRestore() = runTest {
+        vm.eventFlow.test {
+            vm.loadDemoData()
+            assertEquals(SettingsEvent.DemoLoaded, awaitItem())
+            val expectedEntries = ledger.entries.value.size
+            val expectedBudgets = budgets.budgets.value.size
+
+            vm.exportBackup("my-passphrase".toCharArray())
+            val ready = awaitItem() as SettingsEvent.BackupReady
+            assertEquals("pocket-ledger-$TestToday.plbackup", ready.fileName)
+
+            vm.clearAll()
+            assertEquals(SettingsEvent.Cleared, awaitItem())
+            budgets.budgets.value = emptyList()
+
+            vm.restoreBackup(ready.bytes, "wrong-pass".toCharArray())
+            assertEquals(
+                SettingsEvent.BackupFailed(BackupFailureReason.AUTHENTICATION_FAILED),
+                awaitItem(),
+            )
+            assertTrue(ledger.entries.value.isEmpty())
+
+            vm.restoreBackup(ready.bytes, "my-passphrase".toCharArray())
+            assertEquals(
+                SettingsEvent.BackupRestored(expectedEntries, expectedBudgets),
+                awaitItem(),
+            )
+            assertEquals(expectedEntries, ledger.entries.value.size)
+            assertEquals(expectedBudgets, budgets.budgets.value.size)
         }
     }
 }
