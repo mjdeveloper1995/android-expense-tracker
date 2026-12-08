@@ -33,6 +33,7 @@
     <string name="settings_backup_error_empty_passphrase">Enter a passphrase to unlock the backup</string>
     <string name="settings_backup_error_invalid_format">Selected file is not a valid Pocket Ledger backup</string>
     <string name="settings_backup_error_auth_failed">Wrong passphrase or corrupted backup file</string>
+    <string name="settings_backup_error_unexpected">Backup failed. Your data was not changed.</string>
     <string name="settings_backup_error_invalid_data">Backup file contains invalid or unsupported data</string>
     <string name="settings_demo">Load demo data</string>
     <string name="settings_demo_summary">Replace your data with six months of samples</string>

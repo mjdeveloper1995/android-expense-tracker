@@ -13,6 +13,7 @@ import dev.mayurjain.pocketledger.core.domain.repository.PreferencesRepository
 import dev.mayurjain.pocketledger.core.model.AppCurrency
 import dev.mayurjain.pocketledger.core.model.ThemePreference
 import dev.mayurjain.pocketledger.core.model.UserPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,8 @@ sealed interface SettingsEvent {
     }
     data class BackupRestored(val entryCount: Int, val budgetCount: Int) : SettingsEvent
     data class BackupFailed(val reason: BackupFailureReason) : SettingsEvent
+    /** An unexpected IO/DB error during export or restore. Restore is transactional, so data is unchanged. */
+    data object BackupError : SettingsEvent
     data object DemoLoaded : SettingsEvent
     data object Cleared : SettingsEvent
 }
@@ -60,6 +63,15 @@ class SettingsViewModel @Inject constructor(
 
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
+
+    /**
+     * Encrypted bytes waiting for the SAF "create document" result. Held here rather than in
+     * Compose state so they survive rotation while the system picker is open.
+     */
+    private var pendingBackupBytes: ByteArray? = null
+
+    /** Returns and clears the export waiting to be written, or null if there is none. */
+    fun takePendingBackup(): ByteArray? = pendingBackupBytes.also { pendingBackupBytes = null }
 
     private val events = Channel<SettingsEvent>(Channel.BUFFERED)
     val eventFlow: Flow<SettingsEvent> = events.receiveAsFlow()
@@ -104,12 +116,17 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val bytes = backup.exportEncryptedBackup(copy)
+                pendingBackupBytes = bytes
                 events.send(
                     SettingsEvent.BackupReady(
                         fileName = "pocket-ledger-${LocalDate.now(clock)}.plbackup",
                         bytes = bytes,
                     ),
                 )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                events.send(SettingsEvent.BackupError)
             } finally {
                 copy.fill('\u0000')
                 _isBackupBusy.value = false
@@ -135,6 +152,10 @@ class SettingsViewModel @Inject constructor(
                         SettingsEvent.BackupFailed(result.reason),
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                events.send(SettingsEvent.BackupError)
             } finally {
                 copy.fill('\u0000')
                 _isBackupBusy.value = false

@@ -2,6 +2,7 @@ package dev.mayurjain.pocketledger.feature.settings
 
 import app.cash.turbine.test
 import dev.mayurjain.pocketledger.core.domain.backup.BackupFailureReason
+import dev.mayurjain.pocketledger.core.domain.backup.BackupRepository
 import dev.mayurjain.pocketledger.core.model.AppCurrency
 import dev.mayurjain.pocketledger.core.model.ThemePreference
 import dev.mayurjain.pocketledger.core.testing.FakeBackupRepository
@@ -13,10 +14,14 @@ import dev.mayurjain.pocketledger.core.testing.MainDispatcherRule
 import dev.mayurjain.pocketledger.core.testing.TestClock
 import dev.mayurjain.pocketledger.core.testing.TestToday
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 class SettingsViewModelTest {
 
@@ -71,6 +76,8 @@ class SettingsViewModelTest {
             vm.exportBackup("my-passphrase".toCharArray())
             val ready = awaitItem() as SettingsEvent.BackupReady
             assertEquals("pocket-ledger-$TestToday.plbackup", ready.fileName)
+            assertArrayEquals(ready.bytes, vm.takePendingBackup())
+            assertNull("pending backup is handed out once", vm.takePendingBackup())
 
             vm.clearAll()
             assertEquals(SettingsEvent.Cleared, awaitItem())
@@ -90,6 +97,27 @@ class SettingsViewModelTest {
             )
             assertEquals(expectedEntries, ledger.entries.value.size)
             assertEquals(expectedBudgets, budgets.budgets.value.size)
+        }
+    }
+
+    @Test fun unexpectedBackupErrorsAreReportedNotThrown() = runTest {
+        val failing = object : BackupRepository {
+            override suspend fun exportEncryptedBackup(passphrase: CharArray): ByteArray =
+                throw IOException("disk full")
+
+            override suspend fun restoreEncryptedBackup(bytes: ByteArray, passphrase: CharArray) =
+                throw IOException("db locked")
+        }
+        val failingVm = SettingsViewModel(prefs, ledger, FakeDemoDataSource(ledger, budgets), failing, TestClock)
+        failingVm.eventFlow.test {
+            failingVm.exportBackup("my-passphrase".toCharArray())
+            assertEquals(SettingsEvent.BackupError, awaitItem())
+            assertFalse(failingVm.isBackupBusy.value)
+            assertNull(failingVm.takePendingBackup())
+
+            failingVm.restoreBackup(byteArrayOf(1, 2, 3), "my-passphrase".toCharArray())
+            assertEquals(SettingsEvent.BackupError, awaitItem())
+            assertFalse(failingVm.isBackupBusy.value)
         }
     }
 }
