@@ -97,16 +97,19 @@ fun SettingsRoute(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingRestoreBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri: Uri? ->
-        val bytes = pendingExportBytes
-        pendingExportBytes = null
-        if (uri == null || bytes == null) return@rememberLauncherForActivityResult
+        val bytes = viewModel.takePendingBackup()
+        if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
+            if (bytes == null) {
+                // The app was recreated while the picker was open and the export is gone.
+                snackbar.showSnackbar(context.getString(R.string.settings_backup_save_failed))
+                return@launch
+            }
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("No stream")
@@ -142,14 +145,12 @@ fun SettingsRoute(
             when (event) {
                 is SettingsEvent.ExportReady -> onShareCsv(event.fileName, event.csv)
                 SettingsEvent.NothingToExport -> snackbar.showSnackbar(context.getString(R.string.settings_nothing_to_export))
-                is SettingsEvent.BackupReady -> {
-                    pendingExportBytes = event.bytes
-                    createBackupLauncher.launch(event.fileName)
-                }
+                is SettingsEvent.BackupReady -> createBackupLauncher.launch(event.fileName)
                 is SettingsEvent.BackupRestored -> snackbar.showSnackbar(
                     context.getString(R.string.settings_backup_restored, event.entryCount, event.budgetCount),
                 )
                 is SettingsEvent.BackupFailed -> snackbar.showSnackbar(context.getString(backupErrorRes(event.reason)))
+                SettingsEvent.BackupError -> snackbar.showSnackbar(context.getString(R.string.settings_backup_error_unexpected))
                 SettingsEvent.DemoLoaded -> snackbar.showSnackbar(context.getString(R.string.settings_done_demo))
                 SettingsEvent.Cleared -> snackbar.showSnackbar(context.getString(R.string.settings_done_clear))
             }
